@@ -287,13 +287,14 @@ class LoopHooks:
         try:
             req_lists = [self._ag_by_completion.pop(id(ids), []) for ids in group.completions_ids]
             # One training sample per sequence, in rollout order (`_score_group` zips the group's lists in order)
-            i = 0
-            for reqs, sequences in zip(req_lists, group.completions_sequences, strict=True):
-                for _ in sequences:
-                    if samples:
+            if samples and not hasattr(samples[0], "team_id"):
+                i = 0
+                for reqs, sequences in zip(req_lists, group.completions_sequences, strict=True):
+                    for _ in sequences:
                         samples[i].metrics["_agprof_req"] = reqs[-1] if reqs else -1
-                    i += 1
-            rewards = [_finite(r) for r in group.rewards] if group.rewards is not None else []
+                        i += 1
+            values = group.rewards if group.rewards is not None else getattr(group, "rollout_rewards", [])
+            rewards = [_finite(r) if r is not None else None for r in values]
             self._ag.span(
                 "score", t0, t1, group_id=group.group_id, n=len(group.completions), kept=bool(samples),
                 model_version=group.model_version, queued_s=time.monotonic() - group.queued_at - (t1 - t0),

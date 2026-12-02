@@ -60,12 +60,17 @@ class QueueProxy:
             if isinstance(item, int):
                 self._log.rec("sample", t=t1, gid=item, dropped_group=True)
                 return item
-            req = item.metrics.pop("_agprof_req", -1)
+            if hasattr(item, "rows") and hasattr(item, "team_id"):
+                counts = dict(tokens=item.forwarded_tokens, team_id=item.team_id, req=-1,
+                              completion_tokens=sum(int(row["completion_mask"][1:].sum()) for row in item.rows))
+            else:
+                counts = dict(tokens=len(item.input_ids), completion_tokens=int(item.completion_mask.sum()),
+                              req=item.metrics.pop("_agprof_req", -1))
             staleness = t.model_version - item.model_version
             self._log.rec(
-                "sample", t=t1, gid=item.group_id, req=req, v=item.model_version, cur=t.model_version,
-                stale=staleness > t.args.max_staleness, tokens=len(item.input_ids),
-                completion_tokens=int(item.completion_mask.sum()), enq=item.enqueued_at, step=t.state.global_step + 1,
+                "sample", t=t1, gid=item.group_id, **counts, v=item.model_version, cur=t.model_version,
+                stale=staleness > t.args.max_staleness,
+                enq=item.enqueued_at, step=t.state.global_step + 1,
             )  # fmt: skip
         except Exception:
             self._log.errors += 1
